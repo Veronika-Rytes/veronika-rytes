@@ -1,0 +1,213 @@
+# Getting started with Demo Wallet API
+
+This guide shows you how to make your first API request in about 10 minutes. Please note that Demo Wallet API is a fictional concept
+made solely to show my technical writing abilities.
+
+## Before you begin
+- Make sure you have a sandbox account.
+- Find your wallet ID (for example, `wlt_8f3a2c1d`).
+
+## Step 1. Handling your API key
+
+Your API key identifies your application. You send it with every request.
+
+### How to create a key
+
+1. Sign in to your Demo Wallet sandbox account.
+2. Go to **For Developers** > **API keys**.
+3. Click **Create key**, enter a name (for example, `my-first-app`) and click **Create**.
+4. Copy the key and save it in a safe place.
+
+> **Important:** The full key is shown only once. If you lose it, delete the key and create a new one.
+
+### Keep your key safe
+
+Anyone with your key can use your account, so treat it like a password.
+
+- **Do not** put the key in public code, screenshots or chat messages.
+- **Do not** commit the key to a Git repository, even a private one.
+- **Do not** use the key in browser or mobile app code, where users can see it.
+- **Do** store the key in an environment like a password manager.
+- **Do** create a separate key for each application, so you can delete one without affecting the others.
+- **Do** delete a key immediately if you think it has leaked.
+
+### Check that the key is in the right format
+
+Send the key in the `Authorization` header of every request:
+
+    Authorization: Bearer PASTE_API_KEY (replace `PASTE_API_KEY` with the key you copied).
+
+## Step 2. Check your balance
+Before you send money, make a simple read-only request to check that your API key works and to see what is in your wallet.
+
+### Send the request
+
+Run this command in your terminal. Replace `PASTE_API_KEY` with your key and `wlt_8f3a2c1d` with your wallet ID.
+
+    curl https://api.demowallet.example/v1/wallets/wlt_8f3a2c1d/balance \
+      -H "Authorization: Bearer PASTE_API_KEY"
+
+### Read the response
+
+If the request works, you get a `200 OK` response like this:
+
+    {
+      "walletId": "wlt_8f3a2c1d",
+      "balances": [
+        { "asset": "USDT", "available": "1250.50", "pending": "0.00" },
+        { "asset": "ETH", "available": "0.8421", "pending": "0.1000" }
+      ],
+      "updatedAt": "2026-12-10T09:30:00Z"
+    }
+
+| Field | What it means |
+|---|---|
+| `walletId` | The wallet this balance belongs to. |
+| `asset` | The asset ticker. |
+| `available` | The amount you can spend now. |
+| `pending` | The amount in transactions that are being processed at the moment. It becomes `available` after confirmation. |
+| `updatedAt` | When the balance was last updated (UTC). |
+
+> **Note:** Amounts are strings, such as `"1250.50"`, not numbers. This keeps decimal values exact. Do not convert them to floating-point numbers before you calculate.
+
+### Common errors and solutions
+
+| Status | Likely cause | What to do |
+|---|---|---|
+| `401 Unauthorized` | The key is missing, mistyped or deleted. | Check the `Authorization` header and your key. |
+| `404 Not Found` | The wallet ID does not exist. | Check the wallet ID in your dashboard. |
+| `429 Too Many Requests` | You sent more than 60 requests per minute. | Wait a moment and try again. |
+
+You have now confirmed that your key works. Next, you can make your first transfer.
+
+## Step 3. Send your first transfer
+Now you will send `223.00` USDT from your wallet to another address.
+
+> **Warning:** Remember that transfers cannot be reversed. Check the destination address carefully before you sending your assets.
+
+### Before you start
+
+Make sure the `available` balance for USDT, which you saw in Step 2, is higher than the amount you want to send **plus the network fee**. In this guide the fee is `1.00` USDT.
+
+### Send the request
+
+Run this command. Replace `PASTE_API_KEY` with your key and `wlt_8f3a2c1d` with your wallet ID.
+
+    curl -X POST https://api.demowallet.example/v1/wallets/wlt_8f3a2c1d/transfers \
+      -H "Authorization: Bearer PASTE_API_KEY" \
+      -H "Content-Type: application/json" \
+      -H "Idempotency-Key: 7c0f2e4a-5b1d-4a9e-8f33-2d6b9c1e7a40" \
+      -d '{
+        "asset": "USDT",
+        "amount": "223.00",
+        "destinationAddress": "0x4f3a9c1d2b7e5a60c8d9e1f2a3b4c5d6e7f80912",
+        "memo": "Christmas Gift For Ronnie"
+      }'
+
+| Part of the request | What it does |
+|---|---|
+| `Idempotency-Key` | A unique string for this request. Use a new one (for example, a UUID) for every transfer. |
+| `asset` | The asset to send. |
+| `amount` | The amount as a string, such as `"12~ C  0.00"`. |
+| `destinationAddress` | The address that receives the funds. |
+| `memo` | An optional note for your records (up to 140 characters). |
+
+### Read the response
+
+If the request is accepted, you get a `202 Accepted` response:
+
+    {
+      "id": "trf_5d91b7e0",
+      "walletId": "wlt_8f3a2c1d",
+      "asset": "USDT",
+      "amount": "223.00",
+      "fee": "1.00",
+      "destinationAddress": "0x4f3a9c1d2b7e5a60c8d9e1f2a3b4c5d6e7f80912",
+      "status": "pending",
+      "failureReason": null,
+      "createdAt": "2026-12-10T10:00:00Z",
+      "updatedAt": "2026-12-10T10:00:00Z"
+    }
+
+The status is `pending`, not `completed`. This is normal: the transfer is being processed in the background and needs several confirmations in a blockchain before being finished. **Save the `id`**. You need it in Step 4 to check the result.
+
+### Repeat a request safely
+
+If your request fails because of a network error and you do not know whether the transfer was created, send the **same request with the same `Idempotency-Key`**. This way, the API will not create the transfer twice. A new key creates a new transfer.
+
+### Commom mistakes and what to do
+
+| Status | Likely cause | What to do |
+|---|---|---|
+| `400 Bad Request` | A required field is missing or has the wrong format, for example `amount` is a number instead of a string. | Check the request body against the table above. |
+| `401 Unauthorized` | The key is missing or invalid. | Check the `Authorization` header. |
+| `404 Not Found` | The wallet ID does not exist. | Check the wallet ID. |
+| `422 Unprocessable Entity` | The request is valid, but the transfer is not possible, for example `insufficient_funds`. | Check that `available` is higher than the amount plus the fee. |
+| `429 Too Many Requests` | You sent too many requests. | Wait a moment and try again. |
+
+In the next step, you will check the status of this transfer.
+
+## Step 4. Check the transfer status
+
+In Step 3 the transfer had the status `pending`. Depending on blockchain used, confirmation of transaction may take from several seconds to a few minutes (2-30 minutes). 
+Now you will check whether the transaction is finished.
+
+### Send the request
+
+Use the transfer `id` that you saved in Step 3. Replace `PASTE_API_KEY` with your key.
+
+    curl https://api.demowallet.example/v1/transfers/trf_5d91b7e0 \
+      -H "Authorization: Bearer PASTE_API_KEY"
+
+### Read the response
+
+When the transfer is finished, you get a `200 OK` response like this:
+
+    {
+      "id": "trf_5d91b7e0",
+      "walletId": "wlt_8f3a2c1d",
+      "asset": "USDT",
+      "amount": "223.00",
+      "fee": "1.00",
+      "destinationAddress": "0x4f3a9c1d2b7e5a60c8d9e1f2a3b4c5d6e7f80912",
+      "status": "completed",
+      "failureReason": null,
+      "createdAt": "2026-12-10T10:00:00Z",
+      "updatedAt": "2026-12-10T10:02:30Z"
+    }
+
+The `status` field tells you what happened:
+
+| Status | What it means | What to do |
+|---|---|---|
+| `pending` | The transfer is still being processed. | Wait for a few seconds. If the status does not change, send the request again. |
+| `completed` | The funds have been sent. | Nothing. The transaction is finished. |
+| `failed` | The transfer did not go through. | Read `failureReason` to see why. |
+
+`failureReason` is `null` unless the status is `failed`.
+
+### Wait for the final status
+
+A transfer usually does not finish at once, so the first check may still show `pending`. Repeat the request every few seconds until the status is `completed` or `failed`.
+
+> **Tip:** Do not send requests in a tight loop. The sandbox allows 60 requests per minute, and a faster loop returns `429 Too Many Requests`.
+
+### Common errors and what to do
+
+| Status | Likely cause | What to do |
+|---|---|---|
+| `401 Unauthorized` | The key is missing or invalid. | Check the `Authorization` header. |
+| `404 Not Found` | The transfer ID does not exist. | Check the ID that you saved in Step 3. |
+| `429 Too Many Requests` | You sent too many requests. | Wait a moment and try again. |
+
+You have now sent a transfer and confirmed that it was completed.
+
+## What's next
+
+You have checked your balance, sent a transfer and confirmed its status. Here is where to go next.
+
+- **See the transaction history.** Use `GET /wallets/{walletId}/transactions` to list your transactions. You can filter by `status` and `asset`, and page through the results with `cursor`. See [List transactions](https://app.swaggerhub.com/apis/veronikarytes/CryptoWallet/1.0).
+- **Explore all endpoints.** The [API reference](https://app.swaggerhub.com/apis/veronikarytes/CryptoWallet/1.0) describes every endpoint, parameter and response in detail.
+- **Handle errors in your code.** Every error response contains a `code`, a `message` and a `requestId`. Check the `code` in your program and log the `requestId`. You will need it if you contact support.
+- **Stay within the limits.** The sandbox allows 60 requests per minute per API key. If you get `429 Too Many Requests`, wait and try again.
+- **Retry safely.** When you repeat a failed transfer request, use the same `Idempotency-Key`. Use a new key only for a new transfer.
